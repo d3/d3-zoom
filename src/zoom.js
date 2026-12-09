@@ -88,12 +88,12 @@ export default function() {
     if (collection !== selection) {
       schedule(collection, transform, point, event);
     } else {
+      var sourceEvent = event || null;
       selection.interrupt().each(function() {
         gesture(this, arguments)
-          .event(event)
-          .start()
-          .zoom(null, typeof transform === "function" ? transform.apply(this, arguments) : transform)
-          .end();
+          .start(sourceEvent)
+          .zoom(null, typeof transform === "function" ? transform.apply(this, arguments) : transform, sourceEvent)
+          .end(sourceEvent);
       });
     }
   };
@@ -153,13 +153,14 @@ export default function() {
   }
 
   function schedule(transition, transform, point, event) {
+    var sourceEvent = event || null;
     transition
-        .on("start.zoom", function() { gesture(this, arguments).event(event).start(); })
-        .on("interrupt.zoom end.zoom", function() { gesture(this, arguments).event(event).end(); })
+        .on("start.zoom", function() { gesture(this, arguments).start(sourceEvent); })
+        .on("interrupt.zoom end.zoom", function() { gesture(this, arguments).end(sourceEvent); })
         .tween("zoom", function() {
           var that = this,
               args = arguments,
-              g = gesture(that, args).event(event),
+              g = gesture(that, args),
               e = extent.apply(that, args),
               p = point == null ? centroid(e) : typeof point === "function" ? point.apply(that, args) : point,
               w = Math.max(e[1][0] - e[0][0], e[1][1] - e[0][1]),
@@ -169,7 +170,7 @@ export default function() {
           return function(t) {
             if (t === 1) t = b; // Avoid rounding error on end.
             else { var l = i(t), k = w / l[2]; t = new Transform(k, p[0] - l[0] * k, p[1] - l[1] * k); }
-            g.zoom(null, t);
+            g.zoom(null, t, sourceEvent);
           };
         });
   }
@@ -192,35 +193,35 @@ export default function() {
       if (event) this.sourceEvent = event;
       return this;
     },
-    start: function() {
+    start: function(sourceEvent) {
       if (++this.active === 1) {
         this.that.__zooming = this;
-        this.emit("start");
+        this.emit("start", sourceEvent);
       }
       return this;
     },
-    zoom: function(key, transform) {
+    zoom: function(key, transform, sourceEvent) {
       if (this.mouse && key !== "mouse") this.mouse[1] = transform.invert(this.mouse[0]);
       if (this.touch0 && key !== "touch") this.touch0[1] = transform.invert(this.touch0[0]);
       if (this.touch1 && key !== "touch") this.touch1[1] = transform.invert(this.touch1[0]);
       this.that.__zoom = transform;
-      this.emit("zoom");
+      this.emit("zoom", sourceEvent);
       return this;
     },
-    end: function() {
+    end: function(sourceEvent) {
       if (--this.active === 0) {
         delete this.that.__zooming;
-        this.emit("end");
+        this.emit("end", sourceEvent);
       }
       return this;
     },
-    emit: function(type) {
+    emit: function(type, sourceEvent = this.sourceEvent) {
       var d = select(this.that).datum();
       listeners.call(
         type,
         this.that,
         new ZoomEvent(type, {
-          sourceEvent: this.sourceEvent,
+          sourceEvent,
           target: zoom,
           type,
           transform: this.that.__zoom,
