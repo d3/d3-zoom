@@ -56,3 +56,39 @@ it("zoom.on('start zoom end') callback order", () => {
   assert.deepStrictEqual(a, ["start", "zoom", "end"]);
   z.on("start zoom end", null);
 });
+
+it("programmatic zoom during a wheel gesture has its own source event", async () => {
+  const div = select(document.body).append("div");
+  const z = zoom();
+  const wheel = new WheelEvent("wheel", {deltaY: -100, cancelable: true});
+  const supplied = new Event("custom");
+  const sources = [];
+  const ended = new Promise(resolve => z.on("end", resolve));
+  div.call(z.on("zoom", event => {
+    sources.push(event.sourceEvent);
+    if (sources.length === 1) {
+      div.call(z.transform, zoomIdentity);
+      div.call(z.transform, zoomIdentity, null, supplied);
+    }
+  }));
+
+  div.node().dispatchEvent(wheel);
+
+  assert.deepStrictEqual(sources, [wheel, null, supplied]);
+  assert.strictEqual((await ended).sourceEvent, wheel);
+});
+
+it("a zoom transition during a wheel gesture does not inherit the wheel event", async () => {
+  const div = select(document.body).append("div");
+  const z = zoom();
+  const wheel = new WheelEvent("wheel", {deltaY: -100, cancelable: true});
+  const sources = [];
+  const ended = new Promise(resolve => z.on("end", resolve));
+  div.call(z.on("zoom", event => sources.push(event.sourceEvent)));
+
+  div.node().dispatchEvent(wheel);
+  await div.transition().duration(0).call(z.transform, zoomIdentity).end();
+
+  assert.deepStrictEqual(sources, [wheel, null]);
+  assert.strictEqual((await ended).sourceEvent, wheel);
+});
