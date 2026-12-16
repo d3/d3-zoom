@@ -270,19 +270,26 @@ export default function() {
   function mousedowned(event, ...args) {
     if (touchending || !filter.apply(this, arguments)) return;
     var currentTarget = event.currentTarget,
+        target = select(currentTarget),
+        view = event.view,
         g = gesture(this, args, true).event(event),
-        v = select(event.view).on("mousemove.zoom", mousemoved, true).on("mouseup.zoom", mouseupped, true),
+        v = select(view).on("mousemove.zoom", mousemoved, true).on("mouseup.zoom", mouseupped, true),
         p = pointer(event, currentTarget),
         x0 = event.clientX,
         y0 = event.clientY;
 
-    dragDisable(event.view);
+    dragDisable(view);
     nopropagation(event);
     g.mouse = [p, this.__zoom.invert(p)];
     interrupt(this);
     g.start();
 
+    function isActive() {
+      return currentTarget.isConnected && target.on("mousedown.zoom") === mousedowned;
+    }
+
     function mousemoved(event) {
+      if (!isActive()) return endDrag(event, false);
       noevent(event);
       if (!g.moved) {
         var dx = event.clientX - x0, dy = event.clientY - y0;
@@ -293,9 +300,13 @@ export default function() {
     }
 
     function mouseupped(event) {
+      endDrag(event, isActive());
+    }
+
+    function endDrag(event, completed) {
       v.on("mousemove.zoom mouseup.zoom", null);
-      dragEnable(event.view, g.moved);
-      noevent(event);
+      dragEnable(view, completed && g.moved);
+      if (completed) noevent(event);
       g.event(event).end();
     }
   }
